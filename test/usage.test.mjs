@@ -122,7 +122,7 @@ describe("agy usage parsing and mapping", () => {
 
 describe("rate-limit floor, deduplication, and failure backoff", () => {
   it("enforces minRefreshIntervalMs even under rapid 5s overview polling", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "magpie-agy-usage-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "magpie-agy-insights-usage-test-"));
     try {
       let clock = 1_000_000;
       let calls = 0;
@@ -154,7 +154,7 @@ describe("rate-limit floor, deduplication, and failure backoff", () => {
   });
 
   it("deduplicates concurrent calls into a single CLI execution", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "magpie-agy-usage-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "magpie-agy-insights-usage-test-"));
     try {
       let calls = 0;
       let release;
@@ -187,7 +187,7 @@ describe("rate-limit floor, deduplication, and failure backoff", () => {
   });
 
   it("backs off on failure and falls back to stale cache without re-running CLI", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "magpie-agy-usage-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "magpie-agy-insights-usage-test-"));
     try {
       let clock = 3_000_000;
       let calls = 0;

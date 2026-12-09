@@ -1,5 +1,5 @@
 {
-  "name": "magpie-agy-usage",
+  "name": "magpie-agy-insights-usage",
   "version": "0.1.0",
   "description": "Read-only Magpie Overview usage card for Google Antigravity (agy) via official `agy usage --json` CLI, with hardcoded ToS compliance guards.",
   "type": "module",
@@ -33,5 +33,13 @@
       "zh": "在 Magpie「观测 / 用量 / 概览」中直接展示 Antigravity 额度卡片，严格只读调用官方 `agy usage --json`。"
     },
     "iconSource": "https://www.gstatic.com/lamda/images/gemini_favicon_f069958c85030456e93de685481c559f160ea06b.png"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/toxicgozen/magpie-agy-insights-usage.git"
+  },
+  "homepage": "https://github.com/toxicgozen/magpie-agy-insights-usage#readme",
+  "bugs": {
+    "url": "https://github.com/toxicgozen/magpie-agy-insights-usage/issues"
   }
 }

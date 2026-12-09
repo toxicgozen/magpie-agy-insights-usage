@@ -1,4 +1,4 @@
-# magpie-agy-usage
+# magpie-agy-insights-usage
 
 极简、纯只读的 Magpie 插件：直接在 **观测 / 用量 / 概览** 的「额度」卡片区显示本机 Google Antigravity (`agy`) 用量，不新增左侧独立插件面板，不包含 T3 Code 或多实例功能。
 
@@ -24,10 +24,16 @@ agy usage --json
 
 ## 安装与启用
 
-1. 从本地目录安装（或推送到 GitHub 后使用 `github:<owner>/magpie-agy-usage`）：
+1. 从 GitHub 安装（或在 Magpie 桌面端 **插件 → 发现 → 非官方（GitHub）** 中搜索 `magpie-agy-insights-usage` 安装）：
 
    ```bash
-   magpie plugin add ./magpie-agy-usage
+   magpie plugin add github:toxicgozen/magpie-agy-insights-usage
+   ```
+
+   也可以从本地目录开发安装：
+
+   ```bash
+   magpie plugin add ./magpie-agy-insights-usage
    ```
 
 2. 激活只读本地用量卡片（只需一次）：

@@ -15,7 +15,7 @@ function userHome() {
 export function defaultCachePath() {
   const xdg = process.env?.XDG_CONFIG_HOME;
   const base = xdg ? join(xdg, "magpie") : join(userHome(), ".config", "magpie");
-  return join(base, "plugin-data", "magpie-agy-usage-overview", "cache.json");
+  return join(base, "plugin-data", "magpie-agy-insights-usage", "cache.json");
 }
 
 function resolveBinaryCandidates() {
