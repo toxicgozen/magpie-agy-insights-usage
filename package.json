@@ -1,0 +1,35 @@
+{
+  "name": "magpie-agy-usage",
+  "version": "0.1.0",
+  "description": "Read-only Magpie Overview usage card for Google Antigravity (agy) via official `agy usage --json` CLI, with hardcoded ToS compliance guards.",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "compliance.mjs",
+    "usage.mjs",
+    "icon.svg",
+    "COMPLIANCE.md",
+    "README.md"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "antigravity",
+    "agy",
+    "usage",
+    "quota"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "magpie": {
+    "name": "Antigravity",
+    "icon": "icon.svg",
+    "summary": {
+      "en": "Read-only Antigravity usage card in Magpie Overview via official `agy usage --json` CLI.",
+      "zh": "在 Magpie「观测 / 用量 / 概览」中直接展示 Antigravity 额度卡片，严格只读调用官方 `agy usage --json`。"
+    }
+  }
+}
