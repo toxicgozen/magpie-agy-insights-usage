@@ -1,59 +1,52 @@
 # magpie-agy-insights-usage
 
-极简、纯只读的 Magpie 插件：直接在 **观测 / 用量 / 概览** 的「额度」卡片区显示本机 Google Antigravity (`agy`) 用量，不新增左侧独立插件面板，不包含 T3 Code 或多实例功能。
+English | [简体中文](./README.zh-CN.md)
 
-> 所有 Google Antigravity 合规与防封号规则均写死在代码中，详见 [COMPLIANCE.md](./COMPLIANCE.md)（含官方条款原文与链接）。
+A minimal, read-only Magpie plugin that displays Google Antigravity (`agy`) quota usage directly in **Insights → Usage → Overview**.
 
-## 特性
+All Google Antigravity Terms of Service safeguards are hardcoded in code. See [COMPLIANCE.md](./COMPLIANCE.md) for the exact rules and official Terms links.
 
-* **原生概览卡片**：直接复用 Magpie `观测 / 用量 / 概览` 原生额度卡片（进度条、已用/剩余切换、重置倒计时、配速估算、剩余额度走势图）。
-* **零侧栏污染**：不声明 `magpie.page`，不在左侧栏增加独立页面或本地 HTTP 端口。
-* **100% 合规写死**：
-  * 仅执行本机未修改的官方 `agy usage --json`（`shell: false`）。
-  * 零凭据触碰、零模型暴露（`models: {}`）、零推理代理（`loader: () => ({})`）。
-  * 强制 **120 秒** 最小刷新间隔（即使概览页 5 秒自动刷新也只读缓存）、并发去重与失败指数退避（最高 10 分钟）。
-* **零第三方依赖**：仅使用 Node.js 内置模块。
+## Features
 
-## 前置条件
+- **Native Overview Card**: Renders directly in Magpie's Overview with progress bars, used/remaining toggle, reset countdown, pace estimate, and remaining-quota trend chart.
+- **Hardcoded Compliance**:
+  - Executes only the unmodified official `agy usage --json` CLI (`shell: false`).
+  - Zero credential access, zero model exposure (`models: {}`), zero inference proxying (`loader: () => ({})`).
+  - Hard 120-second minimum refresh floor, in-flight request deduplication, and exponential backoff on failure (up to 10 minutes).
+- **Zero Dependencies**: Built exclusively with Node.js built-in modules.
 
-本机已安装并登录官方 `agy` CLI，且命令行执行以下命令能正常返回 JSON：
+## Prerequisites
+
+The official `agy` CLI is installed and signed in, and the following command returns JSON:
 
 ```bash
 agy usage --json
 ```
 
-## 安装与启用
+## Install
 
-1. 从 GitHub 安装（或在 Magpie 桌面端 **插件 → 发现 → 非官方（GitHub）** 中搜索 `magpie-agy-insights-usage` 安装）：
+1. Add the plugin from GitHub (or search `magpie-agy-insights-usage` under **Plugins → Discover → Unofficial (GitHub)** in Magpie):
 
    ```bash
    magpie plugin add github:toxicgozen/magpie-agy-insights-usage
    ```
 
-   也可以从本地目录开发安装：
-
-   ```bash
-   magpie plugin add ./magpie-agy-insights-usage
-   ```
-
-2. 激活只读本地用量卡片（只需一次）：
+2. Activate the read-only local slot once:
 
    ```bash
    magpie plugin login agy-usage
    ```
 
-   或在 Magpie 桌面端进入 **模型 → 供应商 → Antigravity**，点击 **连接本机 agy CLI（仅只读查询用量）**。
+   Or in Magpie desktop: **Models → Providers → Antigravity → Connect local agy CLI**.
 
-3. 打开 **观测 → 用量 → 概览** 即可看到 Antigravity 额度卡片。
+3. Open **Insights → Usage → Overview** to view the Antigravity card.
 
-> 注：如果之前安装过其他侧栏版插件（例如 `magpie-agy-usage@latest`），可以通过 `magpie plugin rm magpie-agy-usage` 卸载，避免左侧栏保留多余入口。
-
-## 测试
+## Test
 
 ```bash
 npm test
 ```
 
-## 许可
+## License
 
 MIT

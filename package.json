@@ -11,7 +11,9 @@
     "icon.png",
     "icon.svg",
     "COMPLIANCE.md",
-    "README.md"
+    "COMPLIANCE.zh-CN.md",
+    "README.md",
+    "README.zh-CN.md"
   ],
   "keywords": [
     "magpie",
