@@ -2,11 +2,19 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { COMPLIANCE } from "./compliance.mjs";
 
 const WEEKLY_SPAN_SECONDS = 7 * 86400;
 const FIVE_HOUR_SPAN_SECONDS = 5 * 3600;
+
+export class AgyNotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "AgyNotFoundError";
+    this.code = "AGY_NOT_FOUND";
+  }
+}
 
 function userHome() {
   return process.env?.HOME || process.env?.USERPROFILE || homedir();
@@ -18,20 +26,49 @@ export function defaultCachePath() {
   return join(base, "plugin-data", "magpie-agy-insights-usage", "cache.json");
 }
 
-function resolveBinaryCandidates() {
-  const isWin = process.platform === "win32";
+export function formatMissingCliMessage(platform = process.platform) {
+  const installCmd =
+    platform === "win32"
+      ? "irm https://antigravity.google/cli/install.ps1 | iex"
+      : "curl -fsSL https://antigravity.google/cli/install.sh | bash";
+  const shellName = platform === "win32" ? "PowerShell" : "终端";
+  return `未找到 agy CLI。请先在 ${shellName} 运行：${installCmd} ，然后运行 agy 完成登录，再点击「重试」。`;
+}
+
+export function resolveBinaryCandidates({
+  platform = process.platform,
+  env = process.env,
+  home = userHome(),
+  fileExists = existsSync,
+} = {}) {
+  const isWin = platform === "win32";
+  const pathMod = isWin ? win32 : posix;
   const candidates = isWin ? ["agy.exe", "agy"] : ["agy"];
-  const localBin = join(userHome(), ".local", "bin", isWin ? "agy.exe" : "agy");
-  if (existsSync(localBin)) candidates.push(localBin);
+
+  if (isWin) {
+    const localAppData = env?.LOCALAPPDATA || pathMod.join(home, "AppData", "Local");
+    const officialWinBin = pathMod.join(localAppData, "agy", "bin", "agy.exe");
+    if (fileExists(officialWinBin)) candidates.push(officialWinBin);
+  }
+
+  const localBin = pathMod.join(home, ".local", "bin", isWin ? "agy.exe" : "agy");
+  if (fileExists(localBin)) candidates.push(localBin);
+
   return [...new Set(candidates)];
 }
 
-export function execOfficialAgyUsage() {
-  const candidates = resolveBinaryCandidates();
+export function execOfficialAgyUsage({
+  platform = process.platform,
+  env = process.env,
+  home = userHome(),
+  fileExists = existsSync,
+  runExecFile = execFile,
+} = {}) {
+  const candidates = resolveBinaryCandidates({ platform, env, home, fileExists });
   return new Promise((resolve, reject) => {
     const attempt = (index) => {
       const bin = candidates[index];
-      execFile(
+      runExecFile(
         bin,
         [...COMPLIANCE.allowedArgs],
         {
@@ -45,8 +82,12 @@ export function execOfficialAgyUsage() {
             resolve(String(stdout || ""));
             return;
           }
-          if (err.code === "ENOENT" && index + 1 < candidates.length) {
-            attempt(index + 1);
+          if (err.code === "ENOENT") {
+            if (index + 1 < candidates.length) {
+              attempt(index + 1);
+              return;
+            }
+            reject(new AgyNotFoundError(formatMissingCliMessage(platform)));
             return;
           }
           const detail = String(stderr || err.message || "agy usage failed").trim().slice(0, 200);
@@ -202,13 +243,15 @@ export function createUsageFetcher({
       writeDiskCache(cachePath, cached);
       return usage;
     } catch (err) {
-      consecutiveFailures += 1;
-      const delay = Math.min(
-        COMPLIANCE.errorBackoffBaseMs * 2 ** (consecutiveFailures - 1),
-        COMPLIANCE.errorBackoffMaxMs,
-      );
-      backoffUntil = now() + delay;
       lastError = err?.message || "读取 agy usage 失败";
+      if (err?.code !== "AGY_NOT_FOUND") {
+        consecutiveFailures += 1;
+        const delay = Math.min(
+          COMPLIANCE.errorBackoffBaseMs * 2 ** (consecutiveFailures - 1),
+          COMPLIANCE.errorBackoffMaxMs,
+        );
+        backoffUntil = now() + delay;
+      }
       if (cached) return withStaleNote(cached.usage, lastError);
       return { windows: [], error: lastError };
     }

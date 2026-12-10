@@ -5,7 +5,14 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { COMPLIANCE, TERMS_REFERENCES } from "../compliance.mjs";
 import * as pluginModule from "../index.mjs";
-import { createUsageFetcher, parseAgyUsage, toMagpieUsage } from "../usage.mjs";
+import {
+  AgyNotFoundError,
+  createUsageFetcher,
+  execOfficialAgyUsage,
+  parseAgyUsage,
+  resolveBinaryCandidates,
+  toMagpieUsage,
+} from "../usage.mjs";
 
 const SAMPLE_STDOUT = JSON.stringify({
   status: "SUCCESS",
@@ -219,5 +226,144 @@ describe("rate-limit floor, deduplication, and failure backoff", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("does not apply backoff on AGY_NOT_FOUND so immediate retry works after install", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "magpie-agy-insights-usage-test-"));
+    try {
+      let clock = 4_000_000;
+      let calls = 0;
+      let installed = false;
+      const fetcher = createUsageFetcher({
+        cachePath: join(dir, "cache.json"),
+        now: () => clock,
+        execUsage: async () => {
+          calls += 1;
+          if (!installed) {
+            throw new AgyNotFoundError("未找到 agy CLI");
+          }
+          return SAMPLE_STDOUT;
+        },
+      });
+
+      const missing = await fetcher.getUsage();
+      assert.equal(calls, 1);
+      assert.deepEqual(missing.windows, []);
+      assert.match(missing.error, /未找到 agy CLI/);
+
+      installed = true;
+      clock += 1_000;
+      const retried = await fetcher.getUsage();
+      assert.equal(calls, 2);
+      assert.equal(retried.windows.length, 4);
+      assert.equal(retried.error, undefined);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("agy binary resolution and missing-CLI guidance", () => {
+  it("includes official Windows %LOCALAPPDATA%\\agy\\bin\\agy.exe fallback when present", () => {
+    const officialWin = "C:\\Users\\demo\\AppData\\Local\\agy\\bin\\agy.exe";
+    const candidates = resolveBinaryCandidates({
+      platform: "win32",
+      env: { LOCALAPPDATA: "C:\\Users\\demo\\AppData\\Local" },
+      home: "C:\\Users\\demo",
+      fileExists: (p) => p === officialWin,
+    });
+    assert.deepEqual(candidates, ["agy.exe", "agy", officialWin]);
+  });
+
+  it("falls back to <home>\\AppData\\Local\\agy\\bin\\agy.exe when LOCALAPPDATA is unset on Windows", () => {
+    const officialWin = "C:\\Users\\demo\\AppData\\Local\\agy\\bin\\agy.exe";
+    const candidates = resolveBinaryCandidates({
+      platform: "win32",
+      env: {},
+      home: "C:\\Users\\demo",
+      fileExists: (p) => p === officialWin,
+    });
+    assert.deepEqual(candidates, ["agy.exe", "agy", officialWin]);
+  });
+
+  it("includes ~/.local/bin/agy on POSIX platforms when present", () => {
+    const posixBin = "/Users/demo/.local/bin/agy";
+    const candidates = resolveBinaryCandidates({
+      platform: "darwin",
+      env: {},
+      home: "/Users/demo",
+      fileExists: (p) => p === posixBin,
+    });
+    assert.deepEqual(candidates, ["agy", posixBin]);
+  });
+
+  it("falls through PATH ENOENT to official Windows install path with fixed read-only flags", async () => {
+    const officialWin = "C:\\Users\\demo\\AppData\\Local\\agy\\bin\\agy.exe";
+    const attempted = [];
+    const stdout = await execOfficialAgyUsage({
+      platform: "win32",
+      env: { LOCALAPPDATA: "C:\\Users\\demo\\AppData\\Local" },
+      home: "C:\\Users\\demo",
+      fileExists: (p) => p === officialWin,
+      runExecFile: (bin, args, opts, cb) => {
+        attempted.push({ bin, args, shell: opts.shell });
+        if (bin !== officialWin) {
+          const err = new Error(`spawn ${bin} ENOENT`);
+          err.code = "ENOENT";
+          cb(err, "", "");
+          return;
+        }
+        cb(null, SAMPLE_STDOUT, "");
+      },
+    });
+
+    assert.equal(stdout, SAMPLE_STDOUT);
+    assert.deepEqual(attempted, [
+      { bin: "agy.exe", args: ["usage", "--json"], shell: false },
+      { bin: "agy", args: ["usage", "--json"], shell: false },
+      { bin: officialWin, args: ["usage", "--json"], shell: false },
+    ]);
+  });
+
+  it("rejects with AgyNotFoundError and platform-specific install command when all candidates are ENOENT", async () => {
+    const enoentExec = (_bin, _args, _opts, cb) => {
+      const err = new Error("spawn agy ENOENT");
+      err.code = "ENOENT";
+      cb(err, "", "");
+    };
+
+    await assert.rejects(
+      () =>
+        execOfficialAgyUsage({
+          platform: "win32",
+          env: {},
+          home: "C:\\Users\\demo",
+          fileExists: () => false,
+          runExecFile: enoentExec,
+        }),
+      (err) => {
+        assert.equal(err instanceof AgyNotFoundError, true);
+        assert.equal(err.code, "AGY_NOT_FOUND");
+        assert.match(err.message, /irm https:\/\/antigravity\.google\/cli\/install\.ps1 \| iex/);
+        return true;
+      },
+    );
+
+    await assert.rejects(
+      () =>
+        execOfficialAgyUsage({
+          platform: "darwin",
+          env: {},
+          home: "/Users/demo",
+          fileExists: () => false,
+          runExecFile: enoentExec,
+        }),
+      (err) => {
+        assert.equal(err instanceof AgyNotFoundError, true);
+        assert.equal(err.code, "AGY_NOT_FOUND");
+        assert.match(err.message, /curl -fsSL https:\/\/antigravity\.google\/cli\/install\.sh \| bash/);
+        return true;
+      },
+    );
   });
 });
