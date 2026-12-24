@@ -126,7 +126,7 @@ export function parseAgyUsage(rawStdout) {
     name: String(group?.name || "Unknown"),
     buckets: Array.isArray(group?.buckets)
       ? group.buckets.map((b) => {
-          const raw = Number(b?.remaining_fraction);
+          const raw = Number(b?.remaining_fraction ?? NaN);
           const remainingFraction = Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : null;
           return {
             id: String(b?.id || ""),
@@ -150,21 +150,22 @@ function shortGroupName(name) {
 
 function windowMeta(bucket) {
   const w = bucket.window.toLowerCase();
-  if (w === "weekly") return { label: "7天", span: WEEKLY_SPAN_SECONDS };
-  if (w === "5h") return { label: "5小时", span: FIVE_HOUR_SPAN_SECONDS };
+  if (w === "weekly") return { label: "7 days", span: WEEKLY_SPAN_SECONDS };
+  if (w === "5h") return { label: "5 hours", span: FIVE_HOUR_SPAN_SECONDS };
   return { label: bucket.window || bucket.name || "额度", span: undefined };
 }
 
 export function toMagpieUsage(groups) {
   const windows = [];
   for (const group of groups) {
-    const prefix = shortGroupName(group.name);
+    const pool = shortGroupName(group.name);
     for (const bucket of group.buckets) {
       if (bucket.remainingFraction === null) continue;
       const meta = windowMeta(bucket);
       const used = Math.round((1 - bucket.remainingFraction) * 1000) / 10;
       const win = {
-        name: bucket.disabled ? `${prefix} ${meta.label}（已停用）` : `${prefix} ${meta.label}`,
+        pool,
+        name: bucket.disabled ? `${meta.label}（已停用）` : meta.label,
         used: Math.max(0, Math.min(100, used)),
       };
       if (bucket.resetTime) win.resetsAt = bucket.resetTime;
@@ -173,11 +174,43 @@ export function toMagpieUsage(groups) {
     }
   }
 
+  sortWindows(windows);
   return {
     plan: "CLI",
     user: "本机 agy CLI",
     windows,
   };
+}
+
+function sortWindows(windows) {
+  // The tray plots the first window, while Overview assigns colors in array order.
+  const pools = new Map([["Gemini", 0], ["Claude & GPT", 1]]);
+  for (const { pool } of windows) {
+    if (!pools.has(pool)) pools.set(pool, pools.size);
+  }
+  function periodRank(name) {
+    if (name === "5 hours") return 0;
+    if (name === "7 days") return 1;
+    if (!name.endsWith("（已停用）")) return 2;
+    if (name === "5 hours（已停用）") return 3;
+    if (name === "7 days（已停用）") return 4;
+    return 5;
+  }
+  windows.sort((a, b) =>
+    pools.get(a.pool) - pools.get(b.pool) || periodRank(a.name) - periodRank(b.name)
+  );
+}
+
+function normalizeCachedUsage(usage) {
+  // Reuse pre-pool readings without forcing another CLI invocation during cooldown.
+  const windows = usage.windows.map((window) => {
+    if (window.pool || typeof window.name !== "string") return window;
+    const match = window.name.match(/^(.+) (5小时|7天)(（已停用）)?$/);
+    if (!match) return window;
+    return { ...window, pool: match[1], name: `${match[2] === "5小时" ? "5 hours" : "7 days"}${match[3] || ""}` };
+  });
+  sortWindows(windows);
+  return { ...usage, windows };
 }
 
 function readDiskCache(cachePath) {
@@ -191,7 +224,7 @@ function readDiskCache(cachePath) {
       data.usage &&
       Array.isArray(data.usage.windows)
     ) {
-      return { fetchedAt: data.fetchedAt, usage: data.usage };
+      return { fetchedAt: data.fetchedAt, usage: normalizeCachedUsage(data.usage) };
     }
   } catch {}
   return null;

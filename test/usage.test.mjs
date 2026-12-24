@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -100,34 +100,87 @@ describe("agy usage parsing and mapping", () => {
     assert.equal(usage.plan, "CLI");
     assert.equal(usage.user, "本机 agy CLI");
     assert.deepEqual(usage.windows, [
+      { pool: "Gemini", name: "5 hours", used: 2.1, resetsAt: "2026-12-09T11:53:55Z", span: 5 * 3600 },
+      { pool: "Gemini", name: "7 days", used: 40, resetsAt: "2026-12-13T03:26:46Z", span: 7 * 86400 },
+      { pool: "Claude & GPT", name: "5 hours", used: 0, span: 5 * 3600 },
+      { pool: "Claude & GPT", name: "7 days", used: 50, resetsAt: "2026-12-11T18:51:47Z", span: 7 * 86400 },
+    ]);
+    const reversed = [...parsed].reverse().map((group) => ({ ...group, buckets: [...group.buckets].reverse() }));
+    assert.deepEqual(toMagpieUsage(reversed), usage);
+  });
+
+  it("keeps the short period first when both windows are disabled", () => {
+    const buckets = [
+      { window: "weekly", remainingFraction: 0.3, disabled: true },
+      { window: "5h", remainingFraction: 0, disabled: true },
+    ];
+    const { windows } = toMagpieUsage([{ name: "Gemini Models", buckets }]);
+    assert.deepEqual(windows.map((w) => w.name), ["5 hours（已停用）", "7 days（已停用）"]);
+  });
+
+  it("preserves unknown and disabled windows while prioritizing available windows", () => {
+    const groups = [
       {
-        name: "Gemini 7天",
-        used: 40,
-        resetsAt: "2026-12-13T03:26:46Z",
-        span: 7 * 86400,
+        name: "Gemini Models",
+        buckets: [
+          { window: "5h", remaining_fraction: 0, disabled: true, reset_time: "2026-12-09T11:53:55Z" },
+          { window: "weekly", remaining_fraction: 1 },
+          { window: "custom", remaining_fraction: 0.5 },
+          { window: "missing", remaining_fraction: null },
+        ],
       },
-      {
-        name: "Gemini 5小时",
-        used: 2.1,
-        resetsAt: "2026-12-09T11:53:55Z",
-        span: 5 * 3600,
-      },
-      {
-        name: "Claude & GPT 7天",
-        used: 50,
-        resetsAt: "2026-12-11T18:51:47Z",
-        span: 7 * 86400,
-      },
-      {
-        name: "Claude & GPT 5小时",
-        used: 0,
-        span: 5 * 3600,
-      },
+      { name: "Other Models", buckets: [{ window: "custom", remaining_fraction: 0.25 }] },
+    ];
+    const parsed = parseAgyUsage(JSON.stringify({ command: { data: { groups } } }));
+    assert.deepEqual(toMagpieUsage(parsed).windows, [
+      { pool: "Gemini", name: "7 days", used: 0, span: 7 * 86400 },
+      { pool: "Gemini", name: "custom", used: 50 },
+      { pool: "Gemini", name: "5 hours（已停用）", used: 100, resetsAt: "2026-12-09T11:53:55Z", span: 5 * 3600 },
+      { pool: "Other", name: "custom", used: 75 },
     ]);
   });
 });
 
 describe("rate-limit floor, deduplication, and failure backoff", () => {
+  it("normalizes a v1 cache without bypassing the refresh interval", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "magpie-agy-insights-usage-test-"));
+    try {
+      const cachePath = join(dir, "cache.json");
+      const windows = [
+        { name: "Claude & GPT 7天", used: 23, resetsAt: "2026-12-11T18:51:47Z" },
+        { name: "Gemini 5小时（已停用）", used: 42, span: 18000 },
+        { name: "Gemini 7天", used: 30 },
+        { name: "Other custom", used: 5 },
+      ];
+      writeFileSync(cachePath, JSON.stringify({ version: 1, fetchedAt: 1000, usage: { windows } }));
+      let calls = 0;
+      let clock = 1001;
+      const fetcher = createUsageFetcher({
+        cachePath,
+        now: () => clock,
+        execUsage: async () => {
+          calls += 1;
+          throw new Error("offline");
+        },
+      });
+      const cached = await fetcher.getUsage();
+      assert.equal(calls, 0);
+      assert.deepEqual(cached.windows, [
+        { pool: "Gemini", name: "7 days", used: 30 },
+        { pool: "Gemini", name: "5 hours（已停用）", used: 42, span: 18000 },
+        { pool: "Claude & GPT", name: "7 days", used: 23, resetsAt: "2026-12-11T18:51:47Z" },
+        { name: "Other custom", used: 5 },
+      ]);
+      clock += COMPLIANCE.minRefreshIntervalMs;
+      const stale = await fetcher.getUsage();
+      assert.equal(calls, 1);
+      assert.deepEqual(stale.windows, cached.windows);
+      assert.match(stale.error, /offline/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("enforces minRefreshIntervalMs even under rapid 5s overview polling", async () => {
     const dir = mkdtempSync(join(tmpdir(), "magpie-agy-insights-usage-test-"));
     try {

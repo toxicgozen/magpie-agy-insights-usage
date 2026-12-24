@@ -9,6 +9,7 @@ All Google Antigravity Terms of Service safeguards are hardcoded in code. See [C
 ## Features
 
 - **Native Overview Card**: Renders directly in Magpie's Overview with progress bars, used/remaining toggle, reset countdown, pace estimate, and remaining-quota trend chart.
+- **Quota groups**: Gemini comes first, followed by Claude & GPT. Each group shows its 5-hour window before its weekly window. When all four are available, the tray shows four rings and plots Gemini’s 5-hour allowance.
 - **Hardcoded Compliance**:
   - Executes only the unmodified official `agy usage --json` CLI (`shell: false`).
   - Zero credential access, zero model exposure (`models: {}`), zero inference proxying (`loader: () => ({})`).
@@ -40,6 +41,8 @@ agy usage --json
    Or in Magpie desktop: **Models → Providers → Antigravity → Connect local agy CLI**.
 
 3. Open **Insights → Usage → Overview** to view the Antigravity card.
+
+When upgrading from the old labels, Magpie starts new history lines for the grouped windows. Earlier readings stay under the old names.
 
 ## Test
 
